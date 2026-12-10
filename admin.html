@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Question Inbox — Nivrashu Saini</title>
+<style>
+  :root {
+    --bg: #060607;
+    --panel: #101013;
+    --panel-hi: #16161a;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-soft: rgba(255, 255, 255, 0.05);
+    --text: #ecebe8;
+    --muted: #9b9ba3;
+    --faint: #6a6a72;
+    --gold: #c9a86a;
+    --gold-hi: #e9d5a9;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; padding: 40px 20px 80px; }
+  .wrap { width: min(880px, 100%); margin: 0 auto; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(26px, 4vw, 36px); }
+  h1 em { font-style: italic; color: var(--gold-hi); }
+  .sub { color: var(--faint); font-size: 13.5px; margin: 8px 0 26px; line-height: 1.6; }
+
+  .chips { display: flex; gap: 10px; flex-wrap: wrap; }
+  .chip { font-size: 12.5px; letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel-hi), var(--panel)); padding: 8px 14px; border-radius: 999px; color: var(--muted); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+  .chip b { color: var(--gold-hi); font-weight: 600; }
+
+  .list { display: flex; flex-direction: column; gap: 14px; }
+  .q { border: 1px solid var(--line-soft); background: linear-gradient(180deg, var(--panel-hi), var(--panel)); border-radius: 16px; padding: 20px 22px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); animation: in 0.4s ease; }
+  @keyframes in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .q.done { opacity: 0.6; }
+  .q .row { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 10px; }
+  .time { font-size: 12px; letter-spacing: 0.08em; color: var(--faint); text-transform: uppercase; }
+  .badge { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+  .badge.new { color: #0a0a0a; background: linear-gradient(140deg, var(--gold-hi), var(--gold)); box-shadow: 0 4px 14px -6px rgba(201, 168, 106, 0.7); }
+  .badge.done { color: var(--muted); border: 1px solid var(--line); }
+  .q p { font-size: 15.5px; line-height: 1.6; color: var(--text); word-break: break-word; }
+  .q .foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; }
+  .id { font-size: 11.5px; color: var(--faint); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+  button { font-family: var(--sans); font-size: 13px; letter-spacing: 0.03em; cursor: pointer; border-radius: 999px; padding: 9px 18px; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015)); color: var(--text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07); transition: border-color 0.25s ease, transform 0.25s ease; }
+  button:hover { border-color: rgba(201, 168, 106, 0.5); transform: translateY(-1px); }
+  button:disabled { opacity: 0.5; cursor: wait; }
+
+  .empty { text-align: center; color: var(--faint); padding: 60px 20px; border: 1px dashed var(--line); border-radius: 16px; font-size: 15px; line-height: 1.6; }
+  .empty.err { color: #e29a9a; border-color: rgba(226, 154, 154, 0.3); }
+
+  footer { margin-top: 30px; display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--faint); flex-wrap: wrap; }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--gold-hi); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Question <em>inbox</em></h1>
+    <div class="chips" id="chips"></div>
+  </header>
+  <div class="sub">Questions submitted from the &ldquo;Ask me About CyberSecurity&rdquo; section of the portfolio — newest first. Refreshes automatically every 8 seconds.</div>
+
+  <div class="list" id="list"><div class="empty">Loading&hellip;</div></div>
+
+  <footer>
+    <span id="updated">&mdash;</span>
+    <span>auto-refresh &middot; <a href="/">&larr; back to portfolio</a></span>
+  </footer>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  if (params.get('key')) localStorage.setItem('niv_inbox_key', params.get('key'));
+  let key = params.get('key') || localStorage.getItem('niv_inbox_key') || '';
+
+  async function api(path, opts) {
+    opts = opts || {};
+    const url = key ? path + (path.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key) : path;
+    const res = await fetch(url, opts);
+    if (res.status === 401) {
+      const entered = prompt('Enter the admin key for this inbox:');
+      if (entered) { key = entered.trim(); localStorage.setItem('niv_inbox_key', key); return api(path, opts); }
+      throw new Error('admin key required');
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  function fmtTime(iso) {
+    try { return new Date(iso).toLocaleString(); } catch (e) { return iso; }
+  }
+
+  function render(items, stats) {
+    const chips = document.getElementById('chips');
+    chips.innerHTML = '';
+    [['total', stats.total], ['new', stats.unanswered], ['answered', stats.answered]].forEach(function (pair) {
+      const el = document.createElement('span');
+      el.className = 'chip';
+      const b = document.createElement('b');
+      b.textContent = pair[1];
+      el.appendChild(b);
+      el.appendChild(document.createTextNode(' ' + pair[0]));
+      chips.appendChild(el);
+    });
+
+    const list = document.getElementById('list');
+    list.innerHTML = '';
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'No questions yet — share your portfolio link and they will land here.';
+      list.appendChild(empty);
+      return;
+    }
+
+    items.forEach(function (q) {
+      const card = document.createElement('div');
+      card.className = 'q' + (q.answered ? ' done' : '');
+
+      const row = document.createElement('div'); row.className = 'row';
+      const time = document.createElement('span'); time.className = 'time'; time.textContent = fmtTime(q.asked_at);
+      const badge = document.createElement('span'); badge.className = 'badge ' + (q.answered ? 'done' : 'new');
+      badge.textContent = q.answered ? 'answered' : 'new';
+      row.appendChild(time); row.appendChild(badge);
+
+      const text = document.createElement('p'); text.textContent = q.question;
+
+      const foot = document.createElement('div'); foot.className = 'foot';
+      const id = document.createElement('span'); id.className = 'id'; id.textContent = '#' + q.id;
+      const btn = document.createElement('button'); btn.type = 'button';
+      btn.textContent = q.answered ? 'Reopen' : 'Mark as answered';
+      btn.addEventListener('click', async function () {
+        btn.disabled = true;
+        try { await api('/api/questions/' + q.id + '/toggle', { method: 'POST' }); await load(); }
+        catch (e) { alert('Could not update: ' + e.message); btn.disabled = false; }
+      });
+      foot.appendChild(id); foot.appendChild(btn);
+
+      card.appendChild(row); card.appendChild(text); card.appendChild(foot);
+      list.appendChild(card);
+    });
+  }
+
+  async function load() {
+    const list = document.getElementById('list');
+    try {
+      const results = await Promise.all([api('/api/questions'), api('/api/stats')]);
+      render(results[0], results[1]);
+      document.getElementById('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+    } catch (e) {
+      list.innerHTML = '';
+      const div = document.createElement('div');
+      if (/\.netlify\.app$/.test(location.hostname)) {
+        div.className = 'empty';
+        div.textContent = 'This custom inbox needs the question server. On Netlify your messages are collected by Netlify Forms — open your Netlify dashboard → select your site → Forms tab to read them.';
+      } else {
+        div.className = 'empty err';
+        div.textContent = 'Failed to load inbox: ' + e.message;
+      }
+      list.appendChild(div);
+    }
+  }
+
+  load();
+  setInterval(load, 8000);
+</script>
+</body>
+</html>
